@@ -302,7 +302,9 @@ enum MacOS27MenuBarItemProvider {
     /// Replaces each item's frame with the one MenuBarAgent drew it at, and
     /// marks the items it isn't drawing at all.
     private static func applyingAgentGeometry(
-        to items: [MenuBarItem], rawItems: [RawItem], captureDisplayID: CGDirectDisplayID? = nil,
+        to items: [MenuBarItem],
+        rawItems: [RawItem],
+        captureDisplayID: CGDirectDisplayID? = nil,
         geometry: AgentGeometry = agentGeometry()
     ) -> [MenuBarItem] {
         guard !geometry.framesByOwner.isEmpty else { return captureDisplayID == nil ? items : [] }
@@ -406,8 +408,10 @@ enum MacOS27MenuBarItemProvider {
                 guard includeConcealed else { return items }
                 return MacOS27ApplicationLayout.inventory(items) { item in
                     MacOS27ItemSnapshotGeometry.includes(
-                        frame: item.bounds, menuBarFrames: menuBarFrames,
-                        maxItemHeight: maxItemHeight, includingOffscreenItems: false
+                        frame: item.bounds,
+                        menuBarFrames: menuBarFrames,
+                        maxItemHeight: maxItemHeight,
+                        includingOffscreenItems: false
                     )
                 }
             })
@@ -426,9 +430,13 @@ enum MacOS27MenuBarItemProvider {
                     let identity = nonEmpty(AXHelpers.identifier(for: host.element)) ??
                         runtimeIdentity(for: host.element, in: app)
                     rawItems.append(RawItem(
-                        namespace: namespace(for: app), identityTitle: identity,
-                        displayTitle: app.localizedName ?? identity, bounds: host.frame,
-                        ownerPID: host.owner, accessibilityHelp: nil, accessibilityValue: nil,
+                        namespace: namespace(for: app),
+                        identityTitle: identity,
+                        displayTitle: app.localizedName ?? identity,
+                        bounds: host.frame,
+                        ownerPID: host.owner,
+                        accessibilityHelp: nil,
+                        accessibilityValue: nil,
                         element: host.element
                     ))
                 }
@@ -447,7 +455,8 @@ enum MacOS27MenuBarItemProvider {
 
     private static func runtimeIdentity(for element: UIElement, in app: NSRunningApplication) -> String {
         runtimeIdentities.identity(
-            for: element.element, owner: runtimeOwner(app),
+            for: element.element,
+            owner: runtimeOwner(app),
             now: ProcessInfo.processInfo.systemUptime,
             equals: { CFEqual($0, $1) }
         )

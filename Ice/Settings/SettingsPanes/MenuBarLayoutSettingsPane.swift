@@ -86,9 +86,11 @@ struct MenuBarLayoutSettingsPane: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Arrange your menu bar")
                     .font(.system(size: 20, weight: .semibold))
-                Text(appState.settings.advanced.hideAppsWithoutOverflow
-                     ? "Drag apps between sections. All menu bar icons from the same app move together."
-                     : "Drag items between sections, or change their order. Changes appear in your menu bar.")
+                Text(
+                    appState.settings.advanced.hideAppsWithoutOverflow
+                        ? "Drag apps between sections. All menu bar icons from the same app move together."
+                        : "Drag items between sections, or change their order. Changes appear in your menu bar."
+                )
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

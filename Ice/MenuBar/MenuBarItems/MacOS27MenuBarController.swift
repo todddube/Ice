@@ -467,8 +467,10 @@ final class MacOS27MenuBarController {
             }, uniquingKeysWith: { first, _ in first }
         )
         lastManagedItems = applicationLayout.reconcile(
-            previous: lastManagedItems, live: liveItems,
-            group: applicationGroup, identity: { $0.tag },
+            previous: lastManagedItems,
+            live: liveItems,
+            group: applicationGroup,
+            identity: { $0.tag },
             retainMissing: { item in
                 guard let bundle = self.bundleIdentifier(for: item),
                       running[item.sourcePID ?? item.ownerPID] == bundle else { return false }
@@ -513,7 +515,8 @@ final class MacOS27MenuBarController {
     }
 
     func assignApplication(
-        of item: MenuBarItem, to section: MenuBarSection.Name,
+        of item: MenuBarItem,
+        to section: MenuBarSection.Name,
         relativeTo destination: MenuBarItemManager.MoveDestination?,
         currentCache: MenuBarItemManager.ItemCache
     ) -> MenuBarItemManager.ItemCache? {

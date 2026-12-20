@@ -25,7 +25,7 @@ extension View {
             if event.keyCode == key.rawValue,
                let window = event.window,
                window.isKeyWindow,
-               (whileEditingText || !(window.firstResponder is NSText)) {
+               whileEditingText || !(window.firstResponder is NSText) {
                 return switch action() {
                 case .handled: nil
                 case .ignored: event
