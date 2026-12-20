@@ -1,7 +1,7 @@
 name: Tests
 on:
   push:
-    branches: [ "main", "macos-26" ]
+    branches: [ "main", "macos-26", "macos-27-work" ]
     paths:
       - ".github/workflows/tests.yml"
       - "Tests/**"

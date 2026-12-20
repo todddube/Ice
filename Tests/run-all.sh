@@ -18,6 +18,7 @@ filter="${1:-}"
 # test name | source files it is compiled with
 tests=(
     "AverageColorTests|Ice/Utilities/CGImage+AverageColor.swift"
+    "IceColorTests|Ice/UI/Utilities/IceColor.swift"
     "MacOS27ApplicationLayoutTests|Ice/MenuBar/MenuBarItems/MacOS27ApplicationLayout.swift"
     "MacOS27DynamicItemStateTests|Ice/MenuBar/MenuBarItems/MacOS27DynamicItemState.swift"
     "MacOS27HostedGeometryTests|Ice/MenuBar/MenuBarItems/MacOS27HostedGeometry.swift"

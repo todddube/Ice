@@ -71,7 +71,7 @@ struct SectionedList<ItemID: Hashable>: View {
             }
         }
         .scrollIndicatorsFlash(trigger: scrollIndicatorsFlashTrigger)
-        .onKeyDown(key: .downArrow, isEnabled: selection != nil) {
+        .onKeyDown(key: .downArrow, isEnabled: selection != nil, whileEditingText: true) {
             DispatchQueue.main.async {
                 if let nextSelectableItem {
                     selection = nextSelectableItem.id
@@ -79,7 +79,7 @@ struct SectionedList<ItemID: Hashable>: View {
             }
             return .handled
         }
-        .onKeyDown(key: .upArrow, isEnabled: selection != nil) {
+        .onKeyDown(key: .upArrow, isEnabled: selection != nil, whileEditingText: true) {
             DispatchQueue.main.async {
                 if let previousSelectableItem {
                     selection = previousSelectableItem.id
@@ -87,7 +87,7 @@ struct SectionedList<ItemID: Hashable>: View {
             }
             return .handled
         }
-        .onKeyDown(key: .return, isEnabled: selection != nil) {
+        .onKeyDown(key: .return, isEnabled: selection != nil, whileEditingText: true) {
             DispatchQueue.main.async {
                 items.first { $0.id == selection }?.action?()
             }
