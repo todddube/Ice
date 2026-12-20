@@ -33,7 +33,7 @@ enum MenuBarItemService {
         }
         var info: CFDictionary?
         guard
-            SecCodeCopySigningInformation(code, SecCSFlags(rawValue: 0), &info) == errSecSuccess,
+            SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
             let dict = info as? [String: Any],
             let teamID = dict[kSecCodeInfoTeamIdentifier as String] as? String,
             !teamID.isEmpty

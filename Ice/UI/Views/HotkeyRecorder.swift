@@ -24,6 +24,10 @@ struct HotkeyRecorder<Label: View>: View {
         } label: {
             label
         }
+        .onDisappear {
+            // Leaving mid-recording would otherwise leave the hotkey disabled.
+            model.stopRecording()
+        }
         .alert(
             "Hotkey is reserved by macOS",
             isPresented: $model.isPresentingSystemReservedError
@@ -118,10 +122,9 @@ struct HotkeyRecorder<Label: View>: View {
 
 // MARK: - HotkeyRecorderModel
 
+/// Records a new key combination for a hotkey, pausing the hotkey while recording.
 @MainActor
 private final class HotkeyRecorderModel: ObservableObject {
-    @EnvironmentObject private var appState: AppState
-
     @Published private(set) var isRecording = false
 
     @Published var isPresentingSystemReservedError = false
@@ -188,6 +191,8 @@ private final class HotkeyRecorderModel: ObservableObject {
             return
         }
         guard !keyCombination.isSystemReserved else {
+            // Stop first so the recording monitor doesn't swallow keys meant for the alert.
+            stopRecording()
             isPresentingSystemReservedError = true
             return
         }

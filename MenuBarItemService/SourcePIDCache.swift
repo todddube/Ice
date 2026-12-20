@@ -21,7 +21,9 @@ import os
 /// Accessibility are thread blocking, we do most of the heavy lifting
 /// in a dedicated XPC service, which we then call asynchronously from
 /// the main app.
-final class SourcePIDCache {
+// `@unchecked`: all mutable state lives in `state`, which is only accessed through its lock.
+// The lazy `cancellable` is the exception; it's created once, from `start()` in main.swift.
+final class SourcePIDCache: @unchecked Sendable {
     /// An object that contains a running application and provides an
     /// interface to access relevant information, such as its process
     /// identifier and extras menu bar.
@@ -172,14 +174,20 @@ final class SourcePIDCache {
         }
     }
 
+    /// A serial queue for applying running-app updates in order, away from the main thread.
+    private static let updateQueue = DispatchQueue(label: "SourcePIDCache.updates", qos: .utility)
+
     /// The shared cache.
     static let shared = SourcePIDCache()
 
     /// The cache's protected state.
-    private let state = OSAllocatedUnfairLock(initialState: State())
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
 
     /// Observer for running applications.
-    private lazy var cancellable = NSWorkspace.shared.publisher(for: \.runningApplications).sink { [weak self] runningApps in
+    private lazy var cancellable = NSWorkspace.shared.publisher(for: \.runningApplications)
+        // Never take `state` on the main thread: lookups hold it while waiting on main for AX calls.
+        .receive(on: Self.updateQueue)
+        .sink { [weak self] runningApps in
         guard let self else {
             return
         }

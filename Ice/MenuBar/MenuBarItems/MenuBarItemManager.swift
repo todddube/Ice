@@ -6,6 +6,7 @@
 import Cocoa
 import Combine
 import OSLog
+import os
 import Semaphore
 
 /// Manager for menu bar items.
@@ -171,7 +172,7 @@ extension MenuBarItemManager {
         ///
         /// If a task from a previous call to this method is currently
         /// running, that task is cancelled and replaced.
-        func runCacheTask(_ operation: @escaping () async -> Void) async {
+        func runCacheTask(_ operation: @escaping @Sendable @MainActor () async -> Void) async {
             cacheTask.take()?.cancel()
             let task = Task(operation: operation)
             cacheTask = task
@@ -302,8 +303,8 @@ extension MenuBarItemManager {
         var temporarilyShownItems = [(MenuBarItem, MoveDestination)]()
         var shouldClearCachedItemWindowIDs = false
 
-        private(set) lazy var hiddenControlItemBounds = bestBounds(for: controlItems.hidden)
-        private(set) lazy var alwaysHiddenControlItemBounds = controlItems.alwaysHidden.map(bestBounds)
+        private(set) lazy var hiddenControlItemBounds: CGRect = bestBounds(for: controlItems.hidden)
+        private(set) lazy var alwaysHiddenControlItemBounds: CGRect? = controlItems.alwaysHidden.map(bestBounds)
 
         init(controlItems: ControlItemPair, displayID: CGDirectDisplayID?) {
             self.controlItems = controlItems
@@ -804,16 +805,19 @@ extension MenuBarItemManager {
         with stateID: CGEventSourceStateID = .hidSystemState
     ) throws -> CGEventSource {
         enum Context {
-            static var cache = [CGEventSourceStateID: CGEventSource]()
+            // CGEventSource isn't Sendable, so the lock is what makes sharing it safe.
+            static let cache = OSAllocatedUnfairLock(uncheckedState: [CGEventSourceStateID: CGEventSource]())
         }
-        if let source = Context.cache[stateID] {
+        return try Context.cache.withLockUnchecked { cache in
+            if let source = cache[stateID] {
+                return source
+            }
+            guard let source = CGEventSource(stateID: stateID) else {
+                throw EventError.invalidEventSource
+            }
+            cache[stateID] = source
             return source
         }
-        guard let source = CGEventSource(stateID: stateID) else {
-            throw EventError.invalidEventSource
-        }
-        Context.cache[stateID] = source
-        return source
     }
 
     /// Prevents local events from being suppressed.
@@ -897,8 +901,8 @@ extension MenuBarItemManager {
         }
 
         guard
-            let entryEvent = CGEvent.uniqueNullEvent(),
-            let exitEvent = CGEvent.uniqueNullEvent()
+            let newEntryEvent = CGEvent.uniqueNullEvent(),
+            let newExitEvent = CGEvent.uniqueNullEvent()
         else {
             throw EventError.eventCreationFailure(item)
         }
@@ -909,8 +913,14 @@ extension MenuBarItemManager {
         let firstLocation = EventTap.Location.pid(pid)
         let secondLocation = EventTap.Location.sessionEventTap
 
-        var count = count
-        var eventTaps = [EventTap]()
+        // The event tap callbacks run on the event tap's thread and share these values with the
+        // timeout task. Access is serialized by the barrier protocol (entry/exit events), not by
+        // the type system, so opt out of checking here and nowhere else.
+        nonisolated(unsafe) let event = event
+        nonisolated(unsafe) let entryEvent = newEntryEvent
+        nonisolated(unsafe) let exitEvent = newExitEvent
+        nonisolated(unsafe) var count = count
+        nonisolated(unsafe) var eventTaps = [EventTap]()
 
         let timeoutTask = Task(timeout: timeout * count) {
             try await withCheckedThrowingContinuation { continuation in
@@ -923,7 +933,7 @@ extension MenuBarItemManager {
                 //
                 // These events serve as start (or continue) and stop
                 // signals, and are discarded.
-                let eventTap1 = EventTap(
+                nonisolated(unsafe) let eventTap1 = EventTap(
                     label: "EventTap 1",
                     type: .null,
                     location: firstLocation,
@@ -946,7 +956,7 @@ extension MenuBarItemManager {
                 // Listen for the real event at the second location and,
                 // depending on the count, post either the entry or exit
                 // event to the first location (handled in EventTap 1).
-                let eventTap2 = EventTap(
+                nonisolated(unsafe) let eventTap2 = EventTap(
                     label: "EventTap 2",
                     type: event.type,
                     location: secondLocation,
@@ -1016,8 +1026,8 @@ extension MenuBarItemManager {
         }
 
         guard
-            let entryEvent = CGEvent.uniqueNullEvent(),
-            let exitEvent = CGEvent.uniqueNullEvent()
+            let newEntryEvent = CGEvent.uniqueNullEvent(),
+            let newExitEvent = CGEvent.uniqueNullEvent()
         else {
             throw EventError.eventCreationFailure(item)
         }
@@ -1028,8 +1038,14 @@ extension MenuBarItemManager {
         let firstLocation = EventTap.Location.pid(pid)
         let secondLocation = EventTap.Location.sessionEventTap
 
-        var count = count
-        var eventTaps = [EventTap]()
+        // The event tap callbacks run on the event tap's thread and share these values with the
+        // timeout task. Access is serialized by the barrier protocol (entry/exit events), not by
+        // the type system, so opt out of checking here and nowhere else.
+        nonisolated(unsafe) let event = event
+        nonisolated(unsafe) let entryEvent = newEntryEvent
+        nonisolated(unsafe) let exitEvent = newExitEvent
+        nonisolated(unsafe) var count = count
+        nonisolated(unsafe) var eventTaps = [EventTap]()
 
         let timeoutTask = Task(timeout: timeout * count) {
             try await withCheckedThrowingContinuation { continuation in
@@ -1042,7 +1058,7 @@ extension MenuBarItemManager {
                 //
                 // These events serve as start (or continue) and stop
                 // signals, and are discarded.
-                let eventTap1 = EventTap(
+                nonisolated(unsafe) let eventTap1 = EventTap(
                     label: "EventTap 1",
                     type: .null,
                     location: firstLocation,
@@ -1065,7 +1081,7 @@ extension MenuBarItemManager {
                 // Listen for the real event at the second location and
                 // post the real event to the first location (handled in
                 // EventTap 3).
-                let eventTap2 = EventTap(
+                nonisolated(unsafe) let eventTap2 = EventTap(
                     label: "EventTap 2",
                     type: event.type,
                     location: secondLocation,
@@ -1086,7 +1102,7 @@ extension MenuBarItemManager {
                 // Listen for the real event at the first location and,
                 // depending on the count, post either the entry or exit
                 // event to the first location (handled in EventTap 1).
-                let eventTap3 = EventTap(
+                nonisolated(unsafe) let eventTap3 = EventTap(
                     label: "EventTap 3",
                     type: event.type,
                     location: firstLocation,
@@ -1483,6 +1499,11 @@ extension MenuBarItemManager {
     /// Posts a click at a point in the menu bar, then returns the pointer.
     @available(macOS 27.0, *)
     private nonisolated func postMacOS27Click(at point: CGPoint, with mouseButton: CGMouseButton) async throws {
+        // Serialize with the move and click event posters so a click can't land mid-drag.
+        try await eventSemaphore.waitUnlessCancelled()
+        defer {
+            eventSemaphore.signal()
+        }
         try await waitForUserToPauseInputForNativeDrag()
         let source = try getEventSource(with: .combinedSessionState)
         let originalMouseLocation = try getMouseLocation()

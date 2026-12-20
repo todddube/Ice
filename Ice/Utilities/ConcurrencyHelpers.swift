@@ -35,7 +35,10 @@ extension Task {
         clock: C,
         operation: sending @escaping @isolated(any) () async throws -> Success
     ) async throws -> Success {
-        try await withThrowingTaskGroup(of: Success.self) { group in
+        // The operation is handed to exactly one child task, but the compiler can't prove that
+        // through the closure, so it is wrapped to cross the isolation boundary once.
+        nonisolated(unsafe) let operation = operation
+        return try await withThrowingTaskGroup(of: Success.self) { group in
             group.addTask {
                 try await operation()
             }
@@ -76,6 +79,7 @@ extension Task where Failure == any Error {
         @_inheritActorContext @_implicitSelfCapture
         operation: sending @escaping @isolated(any) () async throws -> Success
     ) {
+        nonisolated(unsafe) let operation = operation
         self.init(name: name, priority: priority) {
             try await Task.withTimeout(timeout, tolerance: tolerance, clock: clock, operation: operation)
         }
@@ -105,7 +109,8 @@ extension Task where Failure == any Error {
         priority: TaskPriority? = nil,
         operation: sending @escaping @isolated(any) () async throws -> Success
     ) -> Task<Success, Failure> {
-        detached(name: name, priority: priority) {
+        nonisolated(unsafe) let operation = operation
+        return detached(name: name, priority: priority) {
             try await withTimeout(timeout, tolerance: tolerance, clock: clock, operation: operation)
         }
     }

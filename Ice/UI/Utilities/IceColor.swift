@@ -30,6 +30,14 @@ extension IceColor: Codable {
                 debugDescription: "Invalid ICC profile data"
             )
         }
+        // CGColor reads numberOfComponents + 1 (alpha) values regardless of the array's length.
+        guard components.count == colorSpace.numberOfComponents + 1 else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .components,
+                in: container,
+                debugDescription: "Component count does not match the color space"
+            )
+        }
         guard let cgColor = CGColor(colorSpace: colorSpace, components: &components) else {
             throw DecodingError.dataCorrupted(
                 DecodingError.Context(

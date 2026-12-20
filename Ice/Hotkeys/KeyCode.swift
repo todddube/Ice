@@ -161,8 +161,10 @@ extension KeyCode {
             return ""
         }
 
-        let layoutBytes = CFDataGetBytePtr(unsafeBitCast(layoutData, to: CFData.self))
-        let layoutPtr = unsafeBitCast(layoutBytes, to: UnsafePointer<UCKeyboardLayout>.self)
+        guard let layoutBytes = CFDataGetBytePtr(unsafeBitCast(layoutData, to: CFData.self)) else {
+            return ""
+        }
+        let layoutPtr = UnsafeRawPointer(layoutBytes).assumingMemoryBound(to: UCKeyboardLayout.self)
 
         let modifierKeyState: UInt32 = 0 // empty modifier key state
         var deadKeyState: UInt32 = 0

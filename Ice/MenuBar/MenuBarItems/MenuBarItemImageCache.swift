@@ -6,8 +6,10 @@
 import Cocoa
 import Combine
 import OSLog
+import os
 
 /// Cache for menu bar item images.
+@MainActor
 final class MenuBarItemImageCache: ObservableObject {
     /// A representation of a captured menu bar item image.
     struct CapturedImage: Hashable {
@@ -66,7 +68,13 @@ final class MenuBarItemImageCache: ObservableObject {
     /// Logger for the menu bar item image cache.
     private let logger = Logger(category: "MenuBarItemImageCache")
 
-    @MainActor private var isUpdating = false
+    /// Whether a cache update is running, so overlapping updates are dropped.
+    private let isUpdatingState = OSAllocatedUnfairLock(initialState: false)
+
+    private var isUpdating: Bool {
+        get { isUpdatingState.withLock { $0 } }
+        set { isUpdatingState.withLock { $0 = newValue } }
+    }
     @MainActor private var pendingSections = Set<MenuBarSection.Name>()
 
     /// Image capture options.
@@ -503,7 +511,7 @@ final class MenuBarItemImageCache: ObservableObject {
     /// Captures the images of the menu bar items in the given section and returns
     /// a dictionary containing the images, keyed by their menu bar item tags.
     private func captureImages(for section: MenuBarSection.Name, scale: CGFloat, appState: AppState) async -> [MenuBarItemTag: CapturedImage] {
-        let items = await appState.itemManager.itemCache.managedItems(for: section)
+        let items = appState.itemManager.itemCache.managedItems(for: section)
         let captureResult = await captureImages(of: items, scale: scale, appState: appState)
         if !captureResult.excluded.isEmpty {
             logger.error("Some items failed capture: \(captureResult.excluded, privacy: .public)")
@@ -684,22 +692,22 @@ final class MenuBarItemImageCache: ObservableObject {
         }
         // A temporary reveal changes AX frames and therefore itemCache.
         // Those notifications must not queue another reveal behind this one.
-        if #available(macOS 27.0, *), await isUpdating { return }
+        if #available(macOS 27.0, *), isUpdating { return }
 
-        let isIceBarPresented = await appState.navigationState.isIceBarPresented
-        let isSearchPresented = await appState.navigationState.isSearchPresented
+        let isIceBarPresented = appState.navigationState.isIceBarPresented
+        let isSearchPresented = appState.navigationState.isSearchPresented
 
         if !isIceBarPresented && !isSearchPresented {
             guard
-                await appState.navigationState.isAppFrontmost,
-                await appState.navigationState.isSettingsPresented,
-                await appState.navigationState.settingsNavigationIdentifier == .menuBarLayout
+                appState.navigationState.isAppFrontmost,
+                appState.navigationState.isSettingsPresented,
+                appState.navigationState.settingsNavigationIdentifier == .menuBarLayout
             else {
                 return
             }
         }
 
-        guard await !appState.itemManager.lastMoveOperationOccurred(within: .seconds(1)) else {
+        guard !appState.itemManager.lastMoveOperationOccurred(within: .seconds(1)) else {
             logger.debug("Skipping item image cache due to recent item movement")
             return
         }
@@ -732,9 +740,9 @@ final class MenuBarItemImageCache: ObservableObject {
             return
         }
 
-        let isIceBarPresented = await appState.navigationState.isIceBarPresented
-        let isSearchPresented = await appState.navigationState.isSearchPresented
-        let isSettingsPresented = await appState.navigationState.isSettingsPresented
+        let isIceBarPresented = appState.navigationState.isIceBarPresented
+        let isSearchPresented = appState.navigationState.isSearchPresented
+        let isSettingsPresented = appState.navigationState.isSettingsPresented
 
         var sectionsNeedingDisplay = [MenuBarSection.Name]()
 
@@ -742,7 +750,7 @@ final class MenuBarItemImageCache: ObservableObject {
             sectionsNeedingDisplay = MenuBarSection.Name.allCases
         } else if
             isIceBarPresented,
-            let section = await appState.menuBarManager.iceBarPanel.currentSection
+            let section = appState.menuBarManager.iceBarPanel.currentSection
         {
             sectionsNeedingDisplay.append(section)
         }

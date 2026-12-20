@@ -123,7 +123,7 @@ final class HotkeyRegistry {
     @MainActor
     func register(hotkey: Hotkey, eventKind: EventKind, handler: @escaping () -> Void) -> UInt32? {
         enum Context {
-            static var currentID: UInt32 = 0
+            @MainActor static var currentID: UInt32 = 0
         }
 
         defer {

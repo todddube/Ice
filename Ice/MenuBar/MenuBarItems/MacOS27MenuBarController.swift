@@ -227,7 +227,8 @@ final class MacOS27MenuBarController {
 
             if sectionsWithPendingMove.contains(section) {
                 let savedIndices = Dictionary(
-                    uniqueKeysWithValues: savedOrder.enumerated().map { ($0.element, $0.offset) }
+                    savedOrder.enumerated().map { ($0.element, $0.offset) },
+                    uniquingKeysWith: { first, _ in first }
                 )
                 sectionItems = unorderedItems.sorted { lhs, rhs in
                     let lhsIndex = savedIndices[lhs.tag.persistentIdentifier]
@@ -248,7 +249,8 @@ final class MacOS27MenuBarController {
                 // Preserve the last explicit drag order for an item whose
                 // private MenuBarAgent key cannot be resolved.
                 let savedIndices = Dictionary(
-                    uniqueKeysWithValues: savedOrder.enumerated().map { ($0.element, $0.offset) }
+                    savedOrder.enumerated().map { ($0.element, $0.offset) },
+                    uniquingKeysWith: { first, _ in first }
                 )
                 sectionItems = unorderedItems.sorted { lhs, rhs in
                     let lhsIndex = savedIndices[lhs.tag.persistentIdentifier]

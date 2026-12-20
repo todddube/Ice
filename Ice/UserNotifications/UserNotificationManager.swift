@@ -54,28 +54,28 @@ final class UserNotificationManager: NSObject {
 }
 
 // MARK: UserNotificationManager: UNUserNotificationCenterDelegate
-extension UserNotificationManager: @preconcurrency UNUserNotificationCenterDelegate {
-    func userNotificationCenter(
+extension UserNotificationManager: UNUserNotificationCenterDelegate {
+    // UNUserNotificationCenter calls this on a background queue, so hop to the main actor
+    // before touching any state. The async variant lets the system manage the completion handler.
+    nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse,
-        withCompletionHandler completionHandler: @escaping () -> Void
-    ) {
-        defer {
-            completionHandler()
-        }
-
-        guard let appState else {
-            return
-        }
-
-        switch UserNotificationIdentifier(rawValue: response.notification.request.identifier) {
-        case .updateCheck:
-            guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else {
+        didReceive response: UNNotificationResponse
+    ) async {
+        let identifier = response.notification.request.identifier
+        let isDefaultAction = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+        await MainActor.run {
+            guard let appState else {
+                return
+            }
+            switch UserNotificationIdentifier(rawValue: identifier) {
+            case .updateCheck:
+                guard isDefaultAction else {
+                    break
+                }
+                appState.updatesManager.checkForUpdates()
+            case nil:
                 break
             }
-            appState.updatesManager.checkForUpdates()
-        case nil:
-            break
         }
     }
 }

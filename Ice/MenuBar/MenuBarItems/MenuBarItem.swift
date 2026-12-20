@@ -4,6 +4,7 @@
 //
 
 import Cocoa
+import os
 
 /// A structural representation of a menu bar item.
 struct MenuBarItem: CustomStringConvertible {
@@ -395,7 +396,9 @@ private extension MenuBarItemTag {
 // MARK: - MenuBarItemTag.Namespace Helper
 
 private extension MenuBarItemTag.Namespace {
-    private static var uuidCache = [CGWindowID: UUID]()
+    // Window IDs are only a stable identity for an item that has no owning app, and
+    // namespaces can be created from background tasks, so the cache is lock-protected.
+    private static let uuidCache = OSAllocatedUnfairLock(initialState: [CGWindowID: UUID]())
 
     /// Creates a namespace without checks.
     ///
@@ -459,12 +462,14 @@ private extension MenuBarItemTag.Namespace {
             return
         }
 
-        if let uuid = Self.uuidCache[itemWindow.windowID] {
-            self = .uuid(uuid)
-        } else {
+        let uuid = Self.uuidCache.withLock { cache in
+            if let uuid = cache[itemWindow.windowID] {
+                return uuid
+            }
             let uuid = UUID()
-            Self.uuidCache[itemWindow.windowID] = uuid
-            self = .uuid(uuid)
+            cache[itemWindow.windowID] = uuid
+            return uuid
         }
+        self = .uuid(uuid)
     }
 }

@@ -78,7 +78,7 @@ struct IceWindow<Content: View>: Scene {
 
 // MARK: - IceWindowIdentifier
 
-/// Custom identifier constants uses to create Ice's windows.
+/// Custom identifier constants used to create Ice's windows.
 enum IceWindowIdentifier: String, Sendable, CustomStringConvertible {
     /// The identifier for Ice's main settings window.
     case settings = "SettingsWindow"

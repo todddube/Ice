@@ -88,32 +88,48 @@ class Permission: ObservableObject, Identifiable {
         }
     }
 
-    /// Asynchronously waits for the app to be granted this permission.
-    func waitForPermission() async {
-        configureCancellables()
-        guard !hasPermission else {
-            return
-        }
-        return await withCheckedContinuation { continuation in
-            hasPermissionCancellable = $hasPermission.sink { [weak self] hasPermission in
-                guard let self else {
-                    continuation.resume()
-                    return
-                }
-                if hasPermission {
-                    hasPermissionCancellable?.cancel()
-                    continuation.resume()
-                }
-            }
+    /// Continuations waiting for the permission to be granted or the check to stop.
+    private var pendingContinuations = [CheckedContinuation<Void, Never>]()
+
+    /// Resumes every waiting continuation and stops observing the permission.
+    private func resumePendingContinuations() {
+        hasPermissionCancellable?.cancel()
+        hasPermissionCancellable = nil
+        let continuations = pendingContinuations
+        pendingContinuations.removeAll()
+        for continuation in continuations {
+            continuation.resume()
         }
     }
 
+    /// Asynchronously waits for the app to be granted this permission.
+    ///
+    /// - Returns: `true` if the permission was granted, or `false` if the check
+    ///   was stopped before that happened.
+    @discardableResult
+    func waitForPermission() async -> Bool {
+        configureCancellables()
+        guard !hasPermission else {
+            return true
+        }
+        await withCheckedContinuation { continuation in
+            pendingContinuations.append(continuation)
+            hasPermissionCancellable = $hasPermission.sink { [weak self] hasPermission in
+                if hasPermission {
+                    self?.resumePendingContinuations()
+                }
+            }
+        }
+        return hasPermission
+    }
+
     /// Stops running the permission check.
+    ///
+    /// Anything waiting in ``waitForPermission()`` is resumed.
     func stopCheck() {
         timerCancellable?.cancel()
         timerCancellable = nil
-        hasPermissionCancellable?.cancel()
-        hasPermissionCancellable = nil
+        resumePendingContinuations()
     }
 }
 

@@ -7,6 +7,7 @@ import AppKit
 import CoreGraphics
 import CoreVideo
 import Foundation
+import os
 @preconcurrency import ScreenCaptureKit
 
 /// A namespace for screen capture operations.
@@ -41,22 +42,22 @@ enum ScreenCapture {
     /// result with a newly computed value.
     static func cachedCheckPermissions(reset: Bool = false) -> Bool {
         enum Context {
-            static let lock = NSLock()
-            static var cachedResult: Bool?
+            static let cachedResult = OSAllocatedUnfairLock<Bool?>(initialState: nil)
         }
-        Context.lock.lock()
-        defer { Context.lock.unlock() }
         // Cache both outcomes. Background Layout refreshes run frequently on
         // macOS 27; recomputing a negative result lets every refresh reach TCC
         // and can repeatedly surface the system consent alert. The dedicated
         // permission observer explicitly resets this cache while it polls, so
         // a newly granted permission still takes effect without a relaunch.
-        if !reset, let cachedResult = Context.cachedResult {
-            return cachedResult
+        // The lock is held while checking so concurrent callers don't each reach TCC.
+        return Context.cachedResult.withLock { cachedResult in
+            if !reset, let cachedResult {
+                return cachedResult
+            }
+            let result = checkPermissions()
+            cachedResult = result
+            return result
         }
-        let result = checkPermissions()
-        Context.cachedResult = result
-        return result
     }
 
     /// Requests screen capture permissions.
@@ -202,9 +203,7 @@ private enum SCKCapture {
     nonisolated(unsafe) private static var cachedContent: (content: SCShareableContent, date: Date)?
 
     private static func shareableContent(needing windowIDs: Set<CGWindowID>) async -> SCShareableContent? {
-        contentLock.lock()
-        let cached = cachedContent
-        contentLock.unlock()
+        let cached = contentLock.withLock { cachedContent }
         if
             let cached,
             Date().timeIntervalSince(cached.date) < 0.5,
@@ -215,9 +214,7 @@ private enum SCKCapture {
         guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true) else {
             return nil
         }
-        contentLock.lock()
-        cachedContent = (content, Date())
-        contentLock.unlock()
+        contentLock.withLock { cachedContent = (content, Date()) }
         return content
     }
 

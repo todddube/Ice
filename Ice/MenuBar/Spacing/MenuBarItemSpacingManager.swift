@@ -83,32 +83,62 @@ final class MenuBarItemSpacingManager {
 
         app.terminate()
 
+        struct QuitTimeoutError: Error { }
+
+        let logger = self.logger
+        let logString = app.logString
+        let delay = forceTerminateDelay
+        let hasResumed = OSAllocatedUnfairLock(initialState: false)
         var cancellable: AnyCancellable?
+        var timeoutTask: Task<Void, Never>?
+
+        // The sink and the timeout can race, so make sure the continuation resumes exactly once.
+        func resumeOnce(_ continuation: CheckedContinuation<Void, Error>, with error: (any Error)?) {
+            let isFirst = hasResumed.withLock { hasResumed in
+                defer { hasResumed = true }
+                return !hasResumed
+            }
+            guard isFirst else {
+                return
+            }
+            timeoutTask?.cancel()
+            cancellable?.cancel()
+            if let error {
+                continuation.resume(throwing: error)
+            } else {
+                continuation.resume()
+            }
+        }
+
         return try await withCheckedThrowingContinuation { continuation in
-            let timeoutTask = Task {
-                try await Task.sleep(for: .seconds(forceTerminateDelay))
-                if !app.isTerminated {
-                    logger.debug(
-                        """
-                        Application \"\(app.logString, privacy: .public)\" did not terminate within \
-                        \(self.forceTerminateDelay, privacy: .public) seconds, attempting to force terminate
-                        """
-                    )
-                    app.forceTerminate()
+            timeoutTask = Task {
+                do {
+                    try await Task.sleep(for: .seconds(delay))
+                    if !app.isTerminated {
+                        logger.debug("Application \"\(logString, privacy: .public)\" did not terminate within \(delay, privacy: .public) seconds, attempting to force terminate")
+                        app.forceTerminate()
+                        // Give the force terminate time to land, then give up rather than hang the caller.
+                        try await Task.sleep(for: .seconds(delay))
+                        if !app.isTerminated {
+                            logger.error("Application \"\(logString, privacy: .public)\" survived force terminate")
+                            resumeOnce(continuation, with: QuitTimeoutError())
+                        }
+                    }
+                } catch {
+                    // Cancelled because the app terminated, which has already resumed the continuation.
                 }
             }
 
-            cancellable = app.publisher(for: \.isTerminated).sink { [weak self] isTerminated in
-                guard
-                    let self,
-                    isTerminated
-                else {
+            cancellable = app.publisher(for: \.isTerminated).sink { isTerminated in
+                guard isTerminated else {
                     return
                 }
-                timeoutTask.cancel()
+                logger.debug("Application \"\(logString, privacy: .public)\" terminated successfully")
+                resumeOnce(continuation, with: nil)
+            }
+            // The publisher emits the current value on subscribe, so it may have resumed already.
+            if hasResumed.withLock({ $0 }) {
                 cancellable?.cancel()
-                logger.debug("Application \"\(app.logString, privacy: .public)\" terminated successfully")
-                continuation.resume()
             }
         }
     }
@@ -144,6 +174,29 @@ final class MenuBarItemSpacingManager {
         }
     }
 
+    /// Relaunches the given app and returns its name if the relaunch failed, or `nil` on success.
+    private func relaunchFailureName(for app: NSRunningApplication) async -> String? {
+        do {
+            try await relaunchApp(app)
+            return nil
+        } catch {
+            guard let name = app.localizedName else {
+                return nil
+            }
+            if app.bundleIdentifier == "com.apple.Spotlight" {
+                // Spotlight automatically relaunches, so only consider it a failure if it never quit.
+                let latestSpotlightInstance = NSRunningApplication
+                    .runningApplications(withBundleIdentifier: "com.apple.Spotlight")
+                    .first
+                if latestSpotlightInstance?.processIdentifier == app.processIdentifier {
+                    return name
+                }
+                return nil
+            }
+            return name
+        }
+    }
+
     /// Applies the current ``offset``.
     ///
     /// - Note: Calling this restarts all apps with a menu bar item.
@@ -161,38 +214,27 @@ final class MenuBarItemSpacingManager {
         let items = await MenuBarItem.getMenuBarItems(option: .activeSpace)
         let pids = Set(items.map { $0.sourcePID ?? $0.ownerPID })
 
-        var failedApps = [String]()
-
-        await withTaskGroup(of: Void.self) { group in
+        // Each child task returns the name of its app if it failed, so no state is shared between tasks.
+        var failedApps = await withTaskGroup(of: String?.self) { group in
             for pid in pids {
                 guard
                     let app = NSRunningApplication(processIdentifier: pid),
                     app.bundleIdentifier != "com.apple.controlcenter", // ControlCenter handles its own relaunch, so skip it.
                     app != .current
                 else {
-                    break
+                    continue
                 }
-                group.addTask { @MainActor in
-                    do {
-                        try await self.relaunchApp(app)
-                    } catch {
-                        guard let name = app.localizedName else {
-                            return
-                        }
-                        if app.bundleIdentifier == "com.apple.Spotlight" {
-                            // Spotlight automatically relaunches, so only consider it a failure if it never quit.
-                            if
-                                let latestSpotlightInstance = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Spotlight").first,
-                                latestSpotlightInstance.processIdentifier == app.processIdentifier
-                            {
-                                failedApps.append(name)
-                            }
-                        } else {
-                            failedApps.append(name)
-                        }
-                    }
+                group.addTask {
+                    await self.relaunchFailureName(for: app)
                 }
             }
+            var failed = [String]()
+            for await name in group {
+                if let name {
+                    failed.append(name)
+                }
+            }
+            return failed
         }
 
         try? await Task.sleep(for: .milliseconds(100))

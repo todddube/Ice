@@ -7,7 +7,8 @@ import OSLog
 import XPC
 
 /// A wrapper around an XPC listener object.
-final class Listener {
+// `@unchecked`: `listener` is only set once, while the service starts up.
+final class Listener: @unchecked Sendable {
     /// The shared listener.
     static let shared = Listener()
 

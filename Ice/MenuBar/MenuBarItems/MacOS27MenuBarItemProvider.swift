@@ -23,18 +23,16 @@ enum MacOS27MenuBarItemProvider {
     /// HIServices' serializer is not safe when Ice answers an incoming AX
     /// hierarchy request at the same time as a background outgoing read.
     private static let operationLock = NSLock()
-    // Accessed only inside main-thread AX batches, including targeted rereads.
-    private static var runtimeIdentities = MacOS27RuntimeItemRegistry<AXUIElement>()
+    // Accessed only inside main-thread AX batches, including targeted rereads, so
+    // the main thread is what serializes access rather than the type system.
+    nonisolated(unsafe) private static var runtimeIdentities = MacOS27RuntimeItemRegistry<AXUIElement>()
 
-    private static let overflowControlLock = NSLock()
-    private static var lastOverflowControlFrames = [CGRect]()
+    private static let lastOverflowControlFrames = OSAllocatedUnfairLock(initialState: [CGRect]())
 
     /// The frames of MenuBarAgent's overflow button (the « button), from the
     /// most recent read that included MenuBarAgent.
     static var overflowControlFrames: [CGRect] {
-        overflowControlLock.lock()
-        defer { overflowControlLock.unlock() }
-        return lastOverflowControlFrames
+        lastOverflowControlFrames.withLock { $0 }
     }
 
     /// A single main-thread batch for our own controls only. Do not take the
@@ -100,10 +98,12 @@ enum MacOS27MenuBarItemProvider {
             return lhs.bounds.minX < rhs.bounds.minX
         }
         let index = item.tag.instanceIndex
-        guard let rawItem = candidates.indices.contains(index) ? candidates[index] : candidates.first else {
-            logger.error("No accessibility element for \(item.logString, privacy: .public)")
+        // An index that doesn't resolve must fail rather than press a different item.
+        guard candidates.indices.contains(index) else {
+            logger.error("No accessibility element at index \(index) for \(item.logString, privacy: .public)")
             return false
         }
+        let rawItem = candidates[index]
 
         let preferred: [Action] = showingMenu ? [.showMenu, .press] : [.press, .showMenu]
         for element in [rawItem.element] + AXHelpers.children(for: rawItem.element) {
@@ -166,6 +166,11 @@ enum MacOS27MenuBarItemProvider {
         }
     }
 
+    /// Walks every running application's `AXExtrasMenuBar` and returns the
+    /// items with MenuBarAgent's drawn geometry applied.
+    ///
+    /// Takes `operationLock` and hops to the main thread for each owner, so
+    /// call it only off the main thread (callers use `Task.detached`).
     static func menuBarItems(
         on display: CGDirectDisplayID? = nil,
         option _: MenuBarItem.ListOption,
@@ -252,12 +257,16 @@ enum MacOS27MenuBarItemProvider {
         var hostedItems = [HostedItem]()
     }
 
+    /// One MenuBarAgent container and the owning app's element nested in it.
     struct HostedItem {
         let owner: pid_t
         let frame: CGRect
         let element: UIElement
     }
 
+    /// Reads MenuBarAgent's windows once and collects its per-item containers
+    /// and overflow buttons. Call it inside a main-thread batch so its many AX
+    /// reads don't each hop to the main thread.
     static func agentGeometry() -> AgentGeometry {
         var geometry = AgentGeometry()
         let agents = NSWorkspace.shared.runningApplications
@@ -644,9 +653,7 @@ enum MacOS27MenuBarItemProvider {
         let overflowFrames: [CGRect]
         if rawItems.contains(where: { $0.namespace == .controlCenter }) {
             overflowFrames = overflowControls.map(\.bounds)
-            overflowControlLock.lock()
-            lastOverflowControlFrames = overflowFrames
-            overflowControlLock.unlock()
+            lastOverflowControlFrames.withLock { $0 = overflowFrames }
         } else {
             overflowFrames = overflowControlFrames
         }
