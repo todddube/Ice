@@ -33,5 +33,5 @@ Targets: `Ice` (the app) and `MenuBarItemService` (an XPC service the app bundle
 
 ## Fork-specific caveats
 
-- `SUFeedURL` points at the fork's (not yet published) appcast, but `SUPublicEDKey` is still upstream's, so no update can be installed until we generate our own key. The bundle ID is still `com.jordanbaird.Ice`. See `MODERNIZATION.md` (D5, D6).
+- Updates: Sparkle is dormant (feed points at an unpublished fork appcast, public key still upstream's). Distribution plan is GitHub Releases + Homebrew tap, see `MODERNIZATION.md` (D5). The bundle ID is still `com.jordanbaird.Ice` (D6).
 - The About pane's links still point at the upstream repo.

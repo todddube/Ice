@@ -11,7 +11,7 @@ Updated: 2026-12-20. Toolchain: Xcode 27.2, Swift 6.4.2, macOS 27.4 SDK.
 | D2 | Swift 6 language mode for both targets | Strict concurrency finds real races; done in `2c43eb4`. |
 | D3 | Deployment target stays macOS 14.0, built against the macOS 27 SDK | Raising it drops 14–26 users and defeats the `#available` gating. The CGWindowList image API also blocks 15+ until replaced. |
 | D4 | Keep the standalone `Tests/run-all.sh` harness; defer an Xcode test target | The harness needs no signing or permissions and runs in CI. A hand-edited pbxproj test target adds risk; do it in Xcode when app-level tests are needed. |
-| D5 | Sparkle feed moved off upstream to `todddube.github.io/ice-releases/appcast.xml` | Stops a fork build being offered upstream releases. The public key is still upstream's, so nothing can be installed until a new key is generated (`generate_keys`, user action) and the appcast is published. |
+| D5 | Distribute via GitHub Releases (Developer ID signed + notarized zip/dmg) and an own Homebrew tap cask. Sparkle is backlogged. | No in-app updater to host or sign for; `brew upgrade --cask` handles updates. Sparkle's feed already points at the fork (inert) and the code stays dormant. A Developer ID Application identity exists on the dev machine. |
 | D6 | Bundle ID stays `com.jordanbaird.Ice` for now | Changing it resets permissions, settings and the XPC service name. Do it together with the rename (#881) as one breaking release. |
 
 ## Done
@@ -26,7 +26,9 @@ Updated: 2026-12-20. Toolchain: Xcode 27.2, Swift 6.4.2, macOS 27.4 SDK.
 ## Open
 
 ### Needs a user action or real-machine testing
-- [ ] Generate our own Sparkle EdDSA key, set `SUPublicEDKey`, publish an appcast (D5)
+- [ ] Release script: archive, sign with Developer ID, notarize (`notarytool` keychain profile needed), staple, zip/dmg, attach to a GitHub release
+- [ ] Create `todddube/homebrew-ice` tap with the cask; confirm Homebrew's current third-party tap trust requirement
+- [ ] Sparkle (backlog): own EdDSA key + appcast only if in-app updates are wanted later; or remove the Sparkle dependency
 - [ ] Verify on macOS 27 hardware: hide/show, Ice Bar, Layout, spacing. Blank-Layout issues #744 #891 #846 #802 #773 #716 #664 #743 are the test cases.
 - [ ] Rename and new bundle ID (D6, #881)
 
